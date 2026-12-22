@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>הבר מצווה של עומרי</title>
+<style>
+  :root { --bg:#f7f3ea; --card:#fff; --ink:#1d1d1f; --muted:#6b6b6b; --accent:#1f5fa8; --ok:#2e8b57; --cur:#fff6d6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif; background:var(--bg); color:var(--ink); padding-bottom:120px; }
+  header { padding:18px 16px 8px; text-align:center; }
+  h1 { margin:0; font-size:1.6rem; }
+  .sub { color:var(--muted); margin-top:4px; font-size:.95rem; }
+  .progress { margin:10px auto 0; max-width:420px; height:10px; background:#e4ddcc; border-radius:5px; overflow:hidden; }
+  .progress > div { height:100%; background:var(--ok); width:0; transition:width .3s; }
+  ol { list-style:none; margin:0; padding:8px 12px; max-width:720px; margin-inline:auto; }
+  li { background:var(--card); border-radius:14px; padding:12px; margin:10px 0; box-shadow:0 1px 3px rgba(0,0,0,.08); display:flex; gap:12px; align-items:flex-start; border:2px solid transparent; }
+  li.current { background:var(--cur); border-color:#e8c65a; }
+  li.learned .num { background:var(--ok); color:#fff; }
+  .side { display:flex; flex-direction:column; gap:8px; align-items:center; flex:0 0 auto; }
+  .num { font-size:.85rem; background:#eee; border-radius:10px; padding:2px 8px; }
+  button { font:inherit; border:none; border-radius:12px; cursor:pointer; touch-action:manipulation; }
+  .play { width:56px; height:56px; font-size:1.5rem; background:var(--accent); color:#fff; }
+  .learn { min-width:56px; min-height:44px; padding:6px 8px; background:#eee; font-size:.85rem; }
+  li.learned .learn { background:var(--ok); color:#fff; }
+  .text { font-family:"SBL Hebrew","Ezra SIL","Taamey Frank CLM","Times New Roman",serif; font-size:1.65rem; line-height:2.1; flex:1; }
+  .bar { position:fixed; inset:auto 0 0 0; background:#fff; box-shadow:0 -2px 8px rgba(0,0,0,.12); padding:10px 10px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .bar button { min-width:60px; min-height:52px; padding:0 12px; font-size:1.1rem; background:#eee; }
+  .bar button.main { background:var(--accent); color:#fff; font-size:1.4rem; min-width:72px; }
+  .bar button.on { background:#e8c65a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>הבר מצווה של עומרי</h1>
+  <div class="sub" id="sub"></div>
+  <div class="progress"><div id="prog"></div></div>
+</header>
+<ol id="list"></ol>
+<div class="bar">
+  <button id="next" aria-label="הפסוק הבא">⏭ הבא</button>
+  <button id="toggle" class="main" aria-label="נגן/עצור">▶</button>
+  <button id="prev" aria-label="הפסוק הקודם">הקודם ⏮</button>
+  <button id="repeat" aria-label="חזרה על פסוק">🔁 חזרה</button>
+  <button id="speed" aria-label="מהירות">מהירות 1×</button>
+</div>
+<script>
+// Verse texts: edit TITLE and TEXTS. Audio files are audio/verses/01.mp3 ...
+const TITLE = "";
+const COUNT = 14;
+const TEXTS = [];
+
+const audio = new Audio();
+audio.preload = "auto";
+let cur = 0, repeat = false;
+const speeds = [1, 0.75, 0.5];
+let speedIdx = 0;
+const KEY = "omri-learned";
+const learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
+const $ = id => document.getElementById(id);
+const file = i => `audio/verses/${String(i + 1).padStart(2, "0")}.mp3`;
+
+$("sub").textContent = TITLE || `${COUNT} פסוקים`;
+const list = $("list");
+for (let i = 0; i < COUNT; i++) {
+  const li = document.createElement("li");
+  li.innerHTML = `<div class="side"><span class="num">${i + 1}</span>
+    <button class="play" aria-label="נגן פסוק ${i + 1}">▶</button>
+    <button class="learn">למדתי</button></div>
+    <div class="text">${TEXTS[i] || "פסוק " + (i + 1)}</div>`;
+  li.querySelector(".play").onclick = () => (cur === i && !audio.paused) ? audio.pause() : play(i);
+  li.querySelector(".learn").onclick = () => { learned.has(i) ? learned.delete(i) : learned.add(i); save(); render(); };
+  list.appendChild(li);
+}
+function save() { localStorage.setItem(KEY, JSON.stringify([...learned])); }
+function render() {
+  [...list.children].forEach((li, i) => {
+    li.classList.toggle("current", i === cur);
+    li.classList.toggle("learned", learned.has(i));
+    li.querySelector(".learn").textContent = learned.has(i) ? "למדתי ✓" : "למדתי";
+    li.querySelector(".play").textContent = (i === cur && !audio.paused) ? "⏸" : "▶";
+  });
+  $("toggle").textContent = audio.paused ? "▶" : "⏸";
+  $("repeat").classList.toggle("on", repeat);
+  $("speed").textContent = `מהירות ${speeds[speedIdx]}×`;
+  $("prog").style.width = (learned.size / COUNT * 100) + "%";
+}
+function play(i) {
+  cur = i;
+  audio.src = file(i);
+  audio.playbackRate = speeds[speedIdx];
+  audio.play();
+  list.children[i].scrollIntoView({ behavior: "smooth", block: "center" });
+  render();
+}
+audio.onplay = audio.onpause = render;
+audio.onended = () => { if (repeat) { setTimeout(() => play(cur), 700); } else render(); };
+$("toggle").onclick = () => audio.src && audio.paused ? audio.play() : (audio.src ? audio.pause() : play(cur));
+$("prev").onclick = () => play(Math.max(0, cur - 1));
+$("next").onclick = () => play(Math.min(COUNT - 1, cur + 1));
+$("repeat").onclick = () => { repeat = !repeat; render(); };
+$("speed").onclick = () => { speedIdx = (speedIdx + 1) % speeds.length; audio.playbackRate = speeds[speedIdx]; render(); };
+render();
+</script>
+</body>
+</html>
