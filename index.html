@@ -23,7 +23,9 @@
   .play { width:56px; height:56px; font-size:1.5rem; background:var(--accent); color:#fff; }
   .learn { min-width:56px; min-height:44px; padding:6px 8px; background:#eee; font-size:.85rem; }
   li.learned .learn { background:var(--ok); color:#fff; }
+  .count { font-size:.95rem; font-weight:bold; color:var(--ok); min-height:1.2em; }
   .text { font-family:"SBL Hebrew","Ezra SIL","Taamey Frank CLM","Times New Roman",serif; font-size:1.65rem; line-height:2.1; flex:1; }
+  #speed { margin-top:12px; min-height:52px; padding:0 20px; font-size:1.15rem; background:#e8c65a; }
   .bar { position:fixed; inset:auto 0 0 0; background:#fff; box-shadow:0 -2px 8px rgba(0,0,0,.12); padding:10px 10px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
   .bar button { min-width:60px; min-height:52px; padding:0 12px; font-size:1.1rem; background:#eee; }
   .bar button.main { background:var(--accent); color:#fff; font-size:1.4rem; min-width:72px; }
@@ -35,6 +37,7 @@
   <h1>הבר מצווה של עומרי</h1>
   <div class="sub" id="sub"></div>
   <div class="progress"><div id="prog"></div></div>
+  <button id="speed" aria-label="מהירות">מהירות 1×</button>
 </header>
 <ol id="list"></ol>
 <div class="bar">
@@ -42,7 +45,6 @@
   <button id="toggle" class="main" aria-label="נגן/עצור">▶</button>
   <button id="prev" aria-label="הפסוק הקודם">הקודם ⏮</button>
   <button id="repeat" aria-label="חזרה על פסוק">🔁 חזרה</button>
-  <button id="speed" aria-label="מהירות">מהירות 1×</button>
 </div>
 <script>
 // Verse texts: edit TITLE and TEXTS. Audio files are audio/verses/01.mp3 ...
@@ -70,8 +72,10 @@ audio.preload = "auto";
 let cur = 0, repeat = false;
 const speeds = [1, 0.75, 0.5];
 let speedIdx = 0;
-const KEY = "omri-learned";
-const learned = new Set(JSON.parse(localStorage.getItem(KEY) || "[]"));
+const KEY = "omri-learned-counts";
+const counts = JSON.parse(localStorage.getItem(KEY) || "null") || Array(COUNT).fill(0);
+// carry over verses marked in the old one-time version
+JSON.parse(localStorage.getItem("omri-learned") || "[]").forEach(i => { if (!counts[i]) counts[i] = 1; });
 const $ = id => document.getElementById(id);
 const file = i => `audio/verses/${String(i + 1).padStart(2, "0")}.mp3`;
 
@@ -81,24 +85,26 @@ for (let i = 0; i < COUNT; i++) {
   const li = document.createElement("li");
   li.innerHTML = `<div class="side"><span class="num">${i + 1}</span>
     <button class="play" aria-label="נגן פסוק ${i + 1}">▶</button>
-    <button class="learn">למדתי</button></div>
+    <button class="learn">למדתי</button>
+    <span class="count"></span></div>
     <div class="text">${TEXTS[i] || "פסוק " + (i + 1)}</div>`;
   li.querySelector(".play").onclick = () => (cur === i && !audio.paused) ? audio.pause() : play(i);
-  li.querySelector(".learn").onclick = () => { learned.has(i) ? learned.delete(i) : learned.add(i); save(); render(); };
+  li.querySelector(".learn").onclick = () => { counts[i] = (counts[i] || 0) + 1; save(); render(); };
   list.appendChild(li);
 }
-function save() { localStorage.setItem(KEY, JSON.stringify([...learned])); }
+function save() { localStorage.setItem(KEY, JSON.stringify(counts)); }
 function render() {
   [...list.children].forEach((li, i) => {
     li.classList.toggle("current", i === cur);
-    li.classList.toggle("learned", learned.has(i));
-    li.querySelector(".learn").textContent = learned.has(i) ? "למדתי ✓" : "למדתי";
+    const c = counts[i] || 0;
+    li.classList.toggle("learned", c > 0);
+    li.querySelector(".count").textContent = c ? `${c} פעמים` : "";
     li.querySelector(".play").textContent = (i === cur && !audio.paused) ? "⏸" : "▶";
   });
   $("toggle").textContent = audio.paused ? "▶" : "⏸";
   $("repeat").classList.toggle("on", repeat);
   $("speed").textContent = `מהירות ${speeds[speedIdx]}×`;
-  $("prog").style.width = (learned.size / COUNT * 100) + "%";
+  $("prog").style.width = (counts.filter(c => c > 0).length / COUNT * 100) + "%";
 }
 function play(i) {
   cur = i;
